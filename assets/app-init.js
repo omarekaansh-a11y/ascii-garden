@@ -7,7 +7,18 @@
     document.documentElement.classList.add('liquid');
   }
 
-  // 2. Storage bridge: rehydrate all saved settings before engine starts
+  // 2. Storage bridge & Rust WebAssembly Engine (parallelized for instant startup)
+  const wasmPromise = (async () => {
+    try {
+      const { default: initWasm, ...wasmExports } = await import('./rust/ascii_garden_rs.js');
+      const wasmUrl = new URL('./rust/ascii_garden_rs_bg.wasm', import.meta.url);
+      const wasmInitOut = await initWasm({ module_or_path: wasmUrl });
+      window.__gardenWasm = { ...wasmExports, memory: wasmInitOut.memory };
+    } catch (err) {
+      console.warn('[ASCII Garden] Rust WebAssembly initialization fallback:', err);
+    }
+  })();
+
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     try {
       const all = await chrome.storage.local.get(null);
@@ -39,16 +50,7 @@
     };
   }
 
-    // 2.5. Initialize Rust WebAssembly Engine
-  try {
-    const { default: initWasm, ...wasmExports } = await import('./rust/ascii_garden_rs.js');
-    const wasmUrl = new URL('./rust/ascii_garden_rs_bg.wasm', import.meta.url);
-    const wasmInitOut = await initWasm(wasmUrl);
-    window.__gardenWasm = { ...wasmExports, memory: wasmInitOut.memory };
-    console.log('[ASCII Garden] High-performance Rust WebAssembly engine active.');
-  } catch (err) {
-    console.warn('[ASCII Garden] Rust WebAssembly initialization fallback:', err);
-  }
+  await wasmPromise;
 
   // 3. Load engine and extension features once storage is rehydrated and DOM is ready
   await import('./index-Bc3EnHls.js');
