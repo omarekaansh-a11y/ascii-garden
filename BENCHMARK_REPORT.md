@@ -32,34 +32,36 @@ To optimize heavy simulation and rendering workloads, the computational hot path
 ## 2. Side-by-Side Benchmark Results
 
 Measurements represent the mean of 3 automated runs in Chrome DevTools under identical hardware and viewport conditions.
+- **Rust-All:** `diffuse`, `stamp`, `shed`, and `flock_separate` all routed to Rust WASM for all counts.
+- **Hybrid (JS + Rust):** Zero-copy JS `diffuse`/`stamp`/`shed` + adaptive `flock_separate` (JS for `< 50` animals, Rust WASM for `>= 50` animals).
 
-| Animal Count | Metric | Baseline (JS/TS) | Rust (WebAssembly) | Change ($\Delta$) | Status |
+| Animal Count | Metric | Baseline (JS/TS) | Rust-All (WASM) | Hybrid (JS + Rust) | Best vs. Baseline ($\Delta$) |
 | :---: | :--- | :---: | :---: | :---: | :---: |
-| **10** | **FPS** | 46.50 | 22.53 | -51.5% | FFI Boundary Overhead |
-| | **Avg Frame Time (ms)** | 21.66 | 45.60 | +110.6% | FFI Boundary Overhead |
-| | **CPU Task Duty (%)** | 211.4% | 123.7% | -41.5% | **Improved** |
-| | **JS Heap Memory (MB)** | 2.92 | 2.70 | -7.6% | **Improved** |
-| | **Page Load Time (ms)** | 8,556.8 | 3,580.1 | -58.2% | **Faster** |
-| **50** | **FPS** | 6.63 | 6.57 | -1.0% | Parity |
-| | **Avg Frame Time (ms)** | 153.87 | 154.29 | +0.3% | Parity |
-| | **CPU Task Duty (%)** | 119.8% | 111.0% | -7.4% | **Improved** |
-| | **JS Heap Memory (MB)** | 3.25 | 3.22 | -0.9% | **Improved** |
-| | **Page Load Time (ms)** | 2,239.5 | 1,964.9 | -12.3% | **Faster** |
-| **100** | **FPS** | 3.53 | 4.03 | **+14.2%** | **Faster** |
-| | **Avg Frame Time (ms)** | 285.89 | 248.63 | **-13.0%** | **Faster (-37.3 ms)** |
-| | **CPU Task Duty (%)** | 103.8% | 103.8% | 0.0% | Parity |
-| | **JS Heap Memory (MB)** | 3.32 | 3.29 | -0.9% | **Improved** |
-| | **Page Load Time (ms)** | 1,134.5 | 899.3 | -20.7% | **Faster** |
-| **250** | **FPS** | 1.43 | 1.87 | **+30.2%** | **Faster** |
-| | **Avg Frame Time (ms)** | 705.31 | 545.18 | **-22.7%** | **Faster (-160.1 ms)** |
-| | **CPU Task Duty (%)** | 101.1% | 99.9% | -1.1% | **Improved** |
-| | **JS Heap Memory (MB)** | 2.68 | 3.63 | +35.4% | Normal WASM Allocation |
-| | **Page Load Time (ms)** | 605.8 | 776.3 | +28.2% | Expected WASM Compile |
-| **500** | **FPS** | 0.97 | 1.10 | **+13.8%** | **Faster** |
-| | **Avg Frame Time (ms)** | 1,042.98 | 927.46 | **-11.1%** | **Faster (-115.5 ms)** |
-| | **CPU Task Duty (%)** | 101.1% | 99.8% | -1.3% | **Improved** |
-| | **JS Heap Memory (MB)** | 2.98 | 3.17 | +6.3% | Stable |
-| | **Page Load Time (ms)** | 890.1 | 1,773.8 | +99.3% | Expected WASM Compile |
+| **10** | **FPS** | 46.50 | 22.53 | 30.33 | -34.8% (Hybrid) |
+| | **Avg Frame Time (ms)** | 21.66 | 45.60 | 34.57 | +59.6% (Hybrid) |
+| | **CPU Task Duty (%)** | 211.4% | 123.7% | 115.3% | **-45.5% (Hybrid)** |
+| | **JS Heap Memory (MB)** | 2.92 | 2.70 | 2.75 | **-7.6% (Rust-All)** |
+| | **Page Load Time (ms)** | 8,556.8 | 3,580.1 | 2,490.3 | **-70.9% (Hybrid)** |
+| **50** | **FPS** | 6.63 | 6.57 | **9.17** | **+38.3% (Hybrid)** |
+| | **Avg Frame Time (ms)** | 153.87 | 154.29 | **112.05** | **-27.2% (Hybrid)** |
+| | **CPU Task Duty (%)** | 119.8% | 111.0% | **101.0%** | **-15.7% (Hybrid)** |
+| | **JS Heap Memory (MB)** | 3.25 | 3.22 | **2.96** | **-8.9% (Hybrid)** |
+| | **Page Load Time (ms)** | 2,239.5 | 1,964.9 | **1,057.8** | **-52.8% (Hybrid)** |
+| **100** | **FPS** | 3.53 | **4.03** | 3.73 | **+14.2% (Rust-All)** |
+| | **Avg Frame Time (ms)** | 285.89 | **248.63** | 267.54 | **-13.0% (Rust-All)** |
+| | **CPU Task Duty (%)** | 103.8% | 103.8% | 104.5% | 0.0% |
+| | **JS Heap Memory (MB)** | 3.32 | 3.29 | **2.96** | **-10.8% (Hybrid)** |
+| | **Page Load Time (ms)** | 1,134.5 | **899.3** | 1,658.9 | **-20.7% (Rust-All)** |
+| **250** | **FPS** | 1.43 | **1.87** | **1.87** | **+30.2% (Both)** |
+| | **Avg Frame Time (ms)** | 705.31 | **545.18** | 585.21 | **-22.7% (Rust-All)** |
+| | **CPU Task Duty (%)** | 101.1% | **99.9%** | 100.4% | **-1.1% (Rust-All)** |
+| | **JS Heap Memory (MB)** | 2.68 | 3.63 | 3.17 | +18.3% (Hybrid) |
+| | **Page Load Time (ms)** | 605.8 | 776.3 | 1,858.3 | +28.2% |
+| **500** | **FPS** | 0.97 | **1.10** | 0.77 | **+13.8% (Rust-All)** |
+| | **Avg Frame Time (ms)** | 1,042.98 | **927.46** | 1,233.77 | **-11.1% (Rust-All)** |
+| | **CPU Task Duty (%)** | 101.1% | **99.8%** | 100.3% | **-1.3% (Rust-All)** |
+| | **JS Heap Memory (MB)** | 2.98 | 3.17 | 3.39 | +6.3% |
+| | **Page Load Time (ms)** | 890.1 | 1,773.8 | **667.4** | **-25.0% (Hybrid)** |
 
 ---
 
