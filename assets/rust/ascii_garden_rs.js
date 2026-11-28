@@ -1,42 +1,99 @@
 /* @ts-self-types="./ascii_garden_rs.d.ts" */
 
-export class GardenEngine {
+/**
+ * Zero-copy persistent grid & WebGL2 texture packer in WASM linear memory.
+ */
+export class GardenGrid {
     __destroy_into_raw() {
         const ptr = this.__wbg_ptr;
         this.__wbg_ptr = 0;
-        GardenEngineFinalization.unregister(this);
+        GardenGridFinalization.unregister(this);
         return ptr;
     }
     free() {
         const ptr = this.__destroy_into_raw();
-        wasm.__wbg_gardenengine_free(ptr, 0);
+        wasm.__wbg_gardengrid_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    cell_color_ptr() {
+        const ret = wasm.gardengrid_cell_color_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    cell_fill_ptr() {
+        const ret = wasm.gardengrid_cell_fill_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    cell_flag_ptr() {
+        const ret = wasm.gardengrid_cell_flag_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    cell_glyph_ptr() {
+        const ret = wasm.gardengrid_cell_glyph_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    clear_energy() {
+        wasm.gardengrid_clear_energy(this.__wbg_ptr);
     }
     clear_flags() {
-        wasm.gardenengine_clear_flags(this.__wbg_ptr);
+        wasm.gardengrid_clear_flags(this.__wbg_ptr);
     }
     /**
      * @param {number} dt
      * @param {number} trail_fade
      */
     diffuse(dt, trail_fade) {
-        wasm.gardenengine_diffuse(this.__wbg_ptr, dt, trail_fade);
+        wasm.gardengrid_diffuse(this.__wbg_ptr, dt, trail_fade);
+    }
+    /**
+     * @returns {number}
+     */
+    energy_ptr() {
+        const ret = wasm.gardengrid_energy_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    energy_tmp_ptr() {
+        const ret = wasm.gardengrid_energy_tmp_ptr(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * @param {number} cols
      * @param {number} rows
      */
     constructor(cols, rows) {
-        const ret = wasm.gardenengine_new(cols, rows);
+        const ret = wasm.gardengrid_new(cols, rows);
         this.__wbg_ptr = ret;
-        GardenEngineFinalization.register(this, this.__wbg_ptr, this);
+        GardenGridFinalization.register(this, this.__wbg_ptr, this);
         return this;
+    }
+    /**
+     * Packs cell flags, fill rects, glyph indices, foreground colors, and trail dots
+     * into two RGBA8 textures in WASM linear memory for zero-copy WebGL2 upload.
+     * @param {number} time
+     * @param {number} trail_alpha
+     */
+    pack_webgl(time, trail_alpha) {
+        wasm.gardengrid_pack_webgl(this.__wbg_ptr, time, trail_alpha);
     }
     /**
      * @param {number} cols
      * @param {number} rows
      */
     resize(cols, rows) {
-        wasm.gardenengine_resize(this.__wbg_ptr, cols, rows);
+        wasm.gardengrid_resize(this.__wbg_ptr, cols, rows);
     }
     /**
      * @param {number} x
@@ -47,7 +104,7 @@ export class GardenEngine {
      * @param {number} trail
      */
     shed(x, y, amount, cw, ch, trail) {
-        wasm.gardenengine_shed(this.__wbg_ptr, x, y, amount, cw, ch, trail);
+        wasm.gardengrid_shed(this.__wbg_ptr, x, y, amount, cw, ch, trail);
     }
     /**
      * @param {number} cx
@@ -58,10 +115,24 @@ export class GardenEngine {
      * @param {number} ch
      */
     stamp(cx, cy, radius, amount, cw, ch) {
-        wasm.gardenengine_stamp(this.__wbg_ptr, cx, cy, radius, amount, cw, ch);
+        wasm.gardengrid_stamp(this.__wbg_ptr, cx, cy, radius, amount, cw, ch);
+    }
+    /**
+     * @returns {number}
+     */
+    tex_cells_ptr() {
+        const ret = wasm.gardengrid_tex_cells_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    tex_fills_ptr() {
+        const ret = wasm.gardengrid_tex_fills_ptr(this.__wbg_ptr);
+        return ret >>> 0;
     }
 }
-if (Symbol.dispose) GardenEngine.prototype[Symbol.dispose] = GardenEngine.prototype.free;
+if (Symbol.dispose) GardenGrid.prototype[Symbol.dispose] = GardenGrid.prototype.free;
 
 /**
  * @param {Uint8Array} flags
@@ -139,51 +210,6 @@ export function rust_flock_separate(xs, ys, depths, spans, acc_xs, acc_ys, separ
 }
 
 /**
- * @param {Float32Array} xs
- * @param {Float32Array} ys
- * @param {Float32Array} vxs
- * @param {Float32Array} vys
- * @param {Float32Array | number[]} acc_xs
- * @param {Float32Array | number[]} acc_ys
- * @param {number} dt
- * @param {Float32Array | number[]} max_speeds
- * @param {Float32Array} speeds_out
- */
-export function rust_integrate_motion_batch(xs, ys, vxs, vys, acc_xs, acc_ys, dt, max_speeds, speeds_out) {
-    const val9 = +dt;
-    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7;
-    try {
-        ptr0 = passArrayF32ToWasm0(xs, wasm.__wbindgen_malloc);
-        len0 = WASM_VECTOR_LEN;
-        ptr1 = passArrayF32ToWasm0(ys, wasm.__wbindgen_malloc);
-        len1 = WASM_VECTOR_LEN;
-        ptr2 = passArrayF32ToWasm0(vxs, wasm.__wbindgen_malloc);
-        len2 = WASM_VECTOR_LEN;
-        ptr3 = passArrayF32ToWasm0(vys, wasm.__wbindgen_malloc);
-        len3 = WASM_VECTOR_LEN;
-        ptr4 = passArrayF32ToWasm0(acc_xs, wasm.__wbindgen_malloc);
-        len4 = WASM_VECTOR_LEN;
-        ptr5 = passArrayF32ToWasm0(acc_ys, wasm.__wbindgen_malloc);
-        len5 = WASM_VECTOR_LEN;
-        ptr6 = passArrayF32ToWasm0(max_speeds, wasm.__wbindgen_malloc);
-        len6 = WASM_VECTOR_LEN;
-        ptr7 = passArrayF32ToWasm0(speeds_out, wasm.__wbindgen_malloc);
-        len7 = WASM_VECTOR_LEN;
-    } catch (e) {
-        if (ptr7) { wasm.__wbindgen_free(ptr7, len7 * 4, 4); }
-        if (ptr6) { wasm.__wbindgen_free(ptr6, len6 * 4, 4); }
-        if (ptr5) { wasm.__wbindgen_free(ptr5, len5 * 4, 4); }
-        if (ptr4) { wasm.__wbindgen_free(ptr4, len4 * 4, 4); }
-        if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 4, 4); }
-        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
-        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
-        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
-        throw e;
-    }
-    wasm.rust_integrate_motion_batch(ptr0, len0, xs, ptr1, len1, ys, ptr2, len2, vxs, ptr3, len3, vys, ptr4, len4, ptr5, len5, val9, ptr6, len6, ptr7, len7, speeds_out);
-}
-
-/**
  * @param {Float32Array} energy
  * @param {number} cols
  * @param {number} rows
@@ -256,9 +282,9 @@ function __wbg_get_imports() {
     };
 }
 
-const GardenEngineFinalization = (typeof FinalizationRegistry === 'undefined')
+const GardenGridFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_gardenengine_free(ptr, 1));
+    : new FinalizationRegistry(ptr => wasm.__wbg_gardengrid_free(ptr, 1));
 
 function getArrayU8FromWasm0(ptr, len) {
     ptr = ptr >>> 0;

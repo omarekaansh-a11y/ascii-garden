@@ -43,8 +43,8 @@
   try {
     const { default: initWasm, ...wasmExports } = await import('./rust/ascii_garden_rs.js');
     const wasmUrl = new URL('./rust/ascii_garden_rs_bg.wasm', import.meta.url);
-    await initWasm(wasmUrl);
-    window.__gardenWasm = wasmExports;
+    const wasmInitOut = await initWasm(wasmUrl);
+    window.__gardenWasm = { ...wasmExports, memory: wasmInitOut.memory };
     console.log('[ASCII Garden] High-performance Rust WebAssembly engine active.');
   } catch (err) {
     console.warn('[ASCII Garden] Rust WebAssembly initialization fallback:', err);
