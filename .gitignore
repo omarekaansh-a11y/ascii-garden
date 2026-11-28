@@ -23,3 +23,8 @@ desktop.ini
 *.bak
 *~
 *.zip
+
+# Rust build artifacts
+target/
+.rust-anything/
+

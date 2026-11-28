@@ -39,6 +39,17 @@
     };
   }
 
+    // 2.5. Initialize Rust WebAssembly Engine
+  try {
+    const { default: initWasm, ...wasmExports } = await import('./rust/ascii_garden_rs.js');
+    const wasmUrl = new URL('./rust/ascii_garden_rs_bg.wasm', import.meta.url);
+    await initWasm(wasmUrl);
+    window.__gardenWasm = wasmExports;
+    console.log('[ASCII Garden] High-performance Rust WebAssembly engine active.');
+  } catch (err) {
+    console.warn('[ASCII Garden] Rust WebAssembly initialization fallback:', err);
+  }
+
   // 3. Load engine and extension features once storage is rehydrated and DOM is ready
   await import('./index-Bc3EnHls.js');
   await import('./extension-features.js');
