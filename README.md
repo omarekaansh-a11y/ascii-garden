@@ -4,6 +4,9 @@ Animals drawn as ASCII on a canvas, crossing the screen along one course. Zero d
 
 Pick one from the row of animals in the top bar. Dark mode only, and each animal has its own colour:
 
+<img width="1366" height="768" alt="image" src="https://github.com/user-attachments/assets/d56057ef-4c63-4d14-ac6b-be9ae85f6580" />
+
+
 | Animal | How it moves |
 |---|---|
 | Butterfly | blue morphos on migration: flutter, zigzag, glide with wings flat |
