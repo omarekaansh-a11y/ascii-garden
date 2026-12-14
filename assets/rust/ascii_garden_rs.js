@@ -135,12 +135,345 @@ export class GardenGrid {
 if (Symbol.dispose) GardenGrid.prototype[Symbol.dispose] = GardenGrid.prototype.free;
 
 /**
+ * Complete Rust/WASM simulation + rasterization engine for ASCII Garden.
+ */
+export class GardenSim {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        GardenSimFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_gardensim_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    creature_count() {
+        const ret = wasm.gardensim_creature_count(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    depth_ptr() {
+        const ret = wasm.gardensim_depth_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    get_creatures_ptr() {
+        const ret = wasm.gardensim_get_creatures_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    heading_ptr() {
+        const ret = wasm.gardensim_heading_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    id_ptr() {
+        const ret = wasm.gardensim_id_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    mode_ptr() {
+        const ret = wasm.gardensim_mode_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} species
+     * @param {number} seed
+     */
+    constructor(species, seed) {
+        const ret = wasm.gardensim_new(species, seed);
+        this.__wbg_ptr = ret;
+        GardenSimFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    phase_ptr() {
+        const ret = wasm.gardensim_phase_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {GardenGrid} grid
+     * @param {number} dt
+     * @param {number} cw
+     * @param {number} ch
+     * @param {number} time
+     * @param {number} detail_cw
+     * @param {number} detail_ch
+     * @param {boolean} pack_webgl
+     */
+    render_into_grid(grid, dt, cw, ch, time, detail_cw, detail_ch, pack_webgl) {
+        _assertClass(grid, GardenGrid);
+        wasm.gardensim_render_into_grid(this.__wbg_ptr, grid.__wbg_ptr, dt, cw, ch, time, detail_cw, detail_ch, pack_webgl);
+    }
+    /**
+     * @param {number} width
+     * @param {number} height
+     */
+    resize(width, height) {
+        wasm.gardensim_resize(this.__wbg_ptr, width, height);
+    }
+    /**
+     * @param {number} count
+     */
+    set_count_override(count) {
+        wasm.gardensim_set_count_override(this.__wbg_ptr, count);
+    }
+    /**
+     * @param {boolean} focused
+     */
+    set_focused(focused) {
+        wasm.gardensim_set_focused(this.__wbg_ptr, focused);
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {boolean} active
+     */
+    set_mouse(x, y, active) {
+        wasm.gardensim_set_mouse(this.__wbg_ptr, x, y, active);
+    }
+    /**
+     * @param {number} species
+     */
+    set_species(species) {
+        wasm.gardensim_set_species(this.__wbg_ptr, species);
+    }
+    /**
+     * @param {boolean} dark
+     */
+    set_theme(dark) {
+        wasm.gardensim_set_theme(this.__wbg_ptr, dark);
+    }
+    /**
+     * Updates all tuning parameters from a flat `f32` buffer:
+     * `[0..=19]` = shared (`density, corner, direction, speed, sway, spread, size, farthest, far_bias, grip, separation, hue_shift, shimmer, sparkle, fog, trail, trail_fade, grid, detail, fps`),
+     * `[20..=24]` = `p0..p4`, `[25]` = `flag0`.
+     * @param {Float32Array | number[]} buf
+     */
+    set_tuning_f32(buf) {
+        const ptr0 = passArrayF32ToWasm0(buf, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.gardensim_set_tuning_f32(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @returns {number}
+     */
+    span_ptr() {
+        const ret = wasm.gardensim_span_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    species() {
+        const ret = wasm.gardensim_species(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     */
+    startle(x, y) {
+        wasm.gardensim_startle(this.__wbg_ptr, x, y);
+    }
+    /**
+     * @param {number} dt
+     */
+    step(dt) {
+        wasm.gardensim_step(this.__wbg_ptr, dt);
+    }
+    /**
+     * @returns {number}
+     */
+    time() {
+        const ret = wasm.gardensim_time(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    vx_ptr() {
+        const ret = wasm.gardensim_vx_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    vy_ptr() {
+        const ret = wasm.gardensim_vy_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    x_ptr() {
+        const ret = wasm.gardensim_x_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    y_ptr() {
+        const ret = wasm.gardensim_y_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) GardenSim.prototype[Symbol.dispose] = GardenSim.prototype.free;
+
+/**
+ * Zero-copy batch state, fill-percentage, and dirty-bitmask evaluator for the Tweaks panel.
+ */
+export class TweaksPanel {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        TweaksPanelFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_tweakspanel_free(ptr, 0);
+    }
+    /**
+     * Computes clamped tooltip (x, y) coordinates packed as `(x & 0xffff) | ((y & 0xffff) << 16)`.
+     * @param {number} row_top
+     * @param {number} row_height
+     * @param {number} drawer_left
+     * @param {number} tip_w
+     * @param {number} tip_h
+     * @param {number} win_h
+     * @returns {number}
+     */
+    compute_tooltip_pos(row_top, row_height, drawer_left, tip_w, tip_h, win_h) {
+        const ret = wasm.tweakspanel_compute_tooltip_pos(this.__wbg_ptr, row_top, row_height, drawer_left, tip_w, tip_h, win_h);
+        return ret >>> 0;
+    }
+    /**
+     * Computes a 32-bit visibility bitmask for rows intersecting `[scroll_top - pad, scroll_top + view_h + pad]`.
+     * @param {number} scroll_top
+     * @param {number} view_h
+     * @param {number} pad
+     * @param {Float32Array | number[]} row_tops
+     * @param {Float32Array | number[]} row_heights
+     * @returns {number}
+     */
+    compute_visible_mask(scroll_top, view_h, pad, row_tops, row_heights) {
+        const val3 = +scroll_top;
+        const val4 = +view_h;
+        const val5 = +pad;
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passArrayF32ToWasm0(row_tops, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passArrayF32ToWasm0(row_heights, wasm.__wbindgen_malloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 4, 4); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 4, 4); }
+            throw e;
+        }
+        const ret = wasm.tweakspanel_compute_visible_mask(this.__wbg_ptr, val3, val4, val5, ptr0, len0, ptr1, len1);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    fill_pcts_ptr() {
+        const ret = wasm.tweakspanel_fill_pcts_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.tweakspanel_new();
+        this.__wbg_ptr = ret;
+        TweaksPanelFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @param {number} min
+     * @param {number} max
+     * @param {number} def_val
+     * @param {number} init_val
+     * @returns {number}
+     */
+    register_knob(min, max, def_val, init_val) {
+        const ret = wasm.tweakspanel_register_knob(this.__wbg_ptr, min, max, def_val, init_val);
+        return ret >>> 0;
+    }
+    /**
+     * Resets all registered knobs to their defaults and returns the dirty bitmask.
+     * @returns {number}
+     */
+    reset_all() {
+        const ret = wasm.tweakspanel_reset_all(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} idx
+     * @param {number} val
+     * @returns {number}
+     */
+    set_knob(idx, val) {
+        const ret = wasm.tweakspanel_set_knob(this.__wbg_ptr, idx, val);
+        return ret;
+    }
+    /**
+     * Synchronizes all knob values + disabled bits in a single pass and returns a 32-bit dirty mask.
+     * @param {Float32Array | number[]} values_in
+     * @param {number} disabled_mask
+     * @returns {number}
+     */
+    sync_knobs(values_in, disabled_mask) {
+        const val2 = +disabled_mask;
+        const ptr0 = passArrayF32ToWasm0(values_in, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.tweakspanel_sync_knobs(this.__wbg_ptr, ptr0, len0, val2);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    values_ptr() {
+        const ret = wasm.tweakspanel_values_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) TweaksPanel.prototype[Symbol.dispose] = TweaksPanel.prototype.free;
+
+/**
  * @param {Uint8Array} flags
  */
 export function rust_clear_flags(flags) {
     var ptr0 = passArray8ToWasm0(flags, wasm.__wbindgen_malloc);
     var len0 = WASM_VECTOR_LEN;
     wasm.rust_clear_flags(ptr0, len0, flags);
+}
+
+/**
+ * Computes a 3x3 luminance-preserving RGB hue-rotation matrix into `out` (length >= 9).
+ * @param {number} deg
+ * @param {Float32Array} out
+ */
+export function rust_compute_hue_matrix(deg, out) {
+    const val2 = +deg;
+    var ptr0 = passArrayF32ToWasm0(out, wasm.__wbindgen_malloc);
+    var len0 = WASM_VECTOR_LEN;
+    wasm.rust_compute_hue_matrix(val2, ptr0, len0, out);
 }
 
 /**
@@ -285,6 +618,18 @@ function __wbg_get_imports() {
 const GardenGridFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_gardengrid_free(ptr, 1));
+const GardenSimFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_gardensim_free(ptr, 1));
+const TweaksPanelFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_tweakspanel_free(ptr, 1));
+
+function _assertClass(instance, klass) {
+    if (!(instance instanceof klass)) {
+        throw new Error(`expected instance of ${klass.name}`);
+    }
+}
 
 function getArrayU8FromWasm0(ptr, len) {
     ptr = ptr >>> 0;

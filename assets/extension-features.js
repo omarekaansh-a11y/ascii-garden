@@ -30,6 +30,7 @@
 
     let menuAnchor = null;
     let layoutBar = () => {};
+    let resizeRaf = 0;
 
     function hostOf(u) {
       try { return new URL(u).hostname.replace(/^www\./, ''); } catch(e) { return u || ''; }
@@ -87,10 +88,15 @@
     }
 
     function openMenu(anchor, nodes, stack = []) {
-      if (menuAnchor) menuAnchor.classList.remove('open');
+      // Read anchor geometry before mutating menu DOM
+      const r = anchor.getBoundingClientRect();
+      const vw = window.innerWidth;
+
+      if (menuAnchor && menuAnchor !== anchor) menuAnchor.classList.remove('open');
       menuAnchor = anchor;
       anchor.classList.add('open');
-      menu.textContent = '';
+
+      const frag = document.createDocumentFragment();
 
       if (stack.length) {
         const back = document.createElement('button');
@@ -102,37 +108,38 @@
           const prev = stack.slice(0, -1);
           openMenu(anchor, stack[stack.length - 1], prev);
         });
-        menu.appendChild(back);
+        frag.appendChild(back);
       }
 
       if (!nodes.length) {
         const empty = document.createElement('div');
         empty.className = 'bm-empty';
         empty.textContent = 'Empty folder';
-        menu.appendChild(empty);
+        frag.appendChild(empty);
       }
 
       for (const n of nodes) {
         if (n.url) {
-          menu.appendChild(makeItem(n));
+          frag.appendChild(makeItem(n));
         } else {
           const sub = makeItem(n);
           sub.addEventListener('click', (e) => {
             e.stopPropagation();
             openMenu(anchor, n.children || [], stack.concat([nodes]));
           });
-          menu.appendChild(sub);
+          frag.appendChild(sub);
         }
       }
 
+      menu.replaceChildren(frag);
       menu.hidden = false;
-      const r = anchor.getBoundingClientRect();
       const w = menu.offsetWidth;
-      menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+      menu.style.left = Math.max(8, Math.min(r.left, vw - w - 8)) + 'px';
       menu.style.top = (r.bottom + 4) + 'px';
     }
 
     function closeMenu() {
+      if (menu.hidden && !menuAnchor) return;
       menu.hidden = true;
       if (menuAnchor) menuAnchor.classList.remove('open');
       menuAnchor = null;
@@ -146,22 +153,25 @@
 
     function renderBar(items, other) {
       closeMenu();
-      bar.textContent = '';
       const list = document.createElement('div');
       list.className = 'bm-list';
 
-      const els = items.map(n => list.appendChild(makeItem(n)));
+      const listFrag = document.createDocumentFragment();
+      const els = items.map(n => listFrag.appendChild(makeItem(n)));
+      list.appendChild(listFrag);
 
       const more = document.createElement('button');
       more.type = 'button';
       more.className = 'bm-item bm-more bm-folder';
       more.title = 'More bookmarks';
       more.textContent = '»';
-      bar.append(list, more);
 
+      const barFrag = document.createDocumentFragment();
+      barFrag.append(list, more);
       if (other && other.length) {
-        bar.appendChild(makeItem({ title: 'Other bookmarks', children: other }));
+        barFrag.appendChild(makeItem({ title: 'Other bookmarks', children: other }));
       }
+      bar.replaceChildren(barFrag);
 
       let hidden = [];
       more.addEventListener('click', (e) => {
@@ -170,18 +180,77 @@
         openMenu(more, hidden);
       });
 
-      layoutBar = () => {
-        hidden = [];
-        for (const e of els) e.style.display = '';
-        const avail = list.clientWidth;
+      // Cache measured right-edges (offsetLeft + offsetWidth) while all items are visible
+      let cachedEdges = null;
+      let currentCut = els.length;
+      let lastAvail = -1;
+      let moreVisible = true;
+
+      function measureEdges() {
+        const edges = new Float64Array(els.length);
         for (let i = 0; i < els.length; i++) {
-          if (els[i].offsetLeft + els[i].offsetWidth > avail) {
-            hidden = items.slice(i);
-            for (let j = i; j < els.length; j++) els[j].style.display = 'none';
+          edges[i] = els[i].offsetLeft + els[i].offsetWidth;
+        }
+        cachedEdges = edges;
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => {
+          if (!list.isConnected) return;
+          // Invalidate once when web fonts finish loading
+          if (currentCut < els.length) {
+            for (let j = currentCut; j < els.length; j++) els[j].style.display = '';
+            currentCut = els.length;
+          }
+          cachedEdges = null;
+          lastAvail = -1;
+          layoutBar();
+        });
+      }
+
+      layoutBar = () => {
+        // Phase 1: Batch ALL DOM layout reads BEFORE any writes
+        const avail = list.clientWidth;
+        if (cachedEdges && avail === lastAvail) return;
+
+        if (!cachedEdges) {
+          if (currentCut < els.length) {
+            for (let j = currentCut; j < els.length; j++) els[j].style.display = '';
+            currentCut = els.length;
+          }
+          measureEdges();
+        }
+        lastAvail = avail;
+
+        let nextCut = els.length;
+        for (let i = 0; i < cachedEdges.length; i++) {
+          if (cachedEdges[i] > avail) {
+            nextCut = i;
             break;
           }
         }
-        more.style.display = hidden.length ? '' : 'none';
+
+        // Phase 2: Apply ONLY delta DOM mutations
+        const nextMoreVisible = nextCut < els.length;
+        if (nextCut !== currentCut) {
+          if (nextCut < currentCut) {
+            for (let j = nextCut; j < currentCut; j++) els[j].style.display = 'none';
+          } else {
+            for (let j = currentCut; j < nextCut; j++) els[j].style.display = '';
+          }
+          currentCut = nextCut;
+          hidden = nextMoreVisible ? items.slice(nextCut) : [];
+        }
+
+        if (nextMoreVisible !== moreVisible) {
+          more.style.display = nextMoreVisible ? '' : 'none';
+          moreVisible = nextMoreVisible;
+          // If 'more' button just appeared, list.clientWidth narrows slightly on next frame
+          if (nextMoreVisible) {
+            lastAvail = -1;
+            requestAnimationFrame(layoutBar);
+          }
+        }
       };
 
       layoutBar();
@@ -206,7 +275,14 @@
       }
     }
 
-    window.addEventListener('resize', () => { closeMenu(); layoutBar(); });
+    window.addEventListener('resize', () => {
+      closeMenu();
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        layoutBar();
+      });
+    });
     loadBookmarks();
   }
 
@@ -327,55 +403,91 @@
     })();
 
     let attachedFiles = [];
+    const fileUrlMap = new Map(); // File -> objectURL, revoked when removed/replaced/cleared
+    let lastHasFiles = null;
+    let lastClearHidden = null;
 
     const lensDropOverlay = document.getElementById('lens-drop-overlay');
     const lensDropZone = lensDropOverlay ? lensDropOverlay.querySelector('.lens-drop-zone') : null;
     const composerClearBtn = document.getElementById('composer-clear');
 
-    function updateClearButton() {
+    function makeSvgTemplate(svgStr) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = svgStr.trim();
+      return tpl.content.firstChild;
+    }
+
+    const DOC_ICON_NODE = makeSvgTemplate('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>');
+    const REMOVE_ICON_NODE = makeSvgTemplate('<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>');
+
+    function revokeUnusedObjectUrls(activeFiles) {
+      if (fileUrlMap.size === 0) return;
+      const activeSet = activeFiles && activeFiles.length ? new Set(activeFiles) : null;
+      for (const [file, url] of fileUrlMap) {
+        if (!activeSet || !activeSet.has(file)) {
+          URL.revokeObjectURL(url);
+          fileUrlMap.delete(file);
+        }
+      }
+    }
+
+    window.addEventListener('pagehide', () => revokeUnusedObjectUrls(null), { once: true });
+
+    function updateClearButton(trimmedText) {
       if (!composerClearBtn) return;
-      const hasText = textarea && textarea.value.trim().length > 0;
+      const hasText = trimmedText !== undefined
+        ? trimmedText.length > 0
+        : !!(textarea && textarea.value.trim().length > 0);
       const hasFiles = attachedFiles.length > 0;
-      composerClearBtn.hidden = !(hasText || hasFiles);
+      const nextHidden = !(hasText || hasFiles);
+      if (lastClearHidden !== nextHidden) {
+        lastClearHidden = nextHidden;
+        composerClearBtn.hidden = nextHidden;
+      }
     }
 
     function renderAttachments() {
-      attachmentsEl.innerHTML = '';
+      revokeUnusedObjectUrls(attachedFiles);
 
       if (attachedFiles.length === 0) {
-        attachmentsEl.hidden = true;
-        if (pillBtn) pillBtn.style.display = '';
-        composer.classList.remove('has-files');
-        if (sendBtn) {
-          sendBtn.classList.remove('has-lens-mode');
-          if (textarea) sendBtn.disabled = !textarea.value.trim();
+        if (lastHasFiles !== false) {
+          attachmentsEl.replaceChildren();
+          attachmentsEl.hidden = true;
+          if (pillBtn) pillBtn.style.display = '';
+          composer.classList.remove('has-files');
+          if (sendBtn) {
+            sendBtn.classList.remove('has-lens-mode');
+            if (textarea) sendBtn.disabled = !textarea.value.trim();
+          }
+          lastHasFiles = false;
+        } else if (sendBtn && textarea) {
+          sendBtn.disabled = !textarea.value.trim();
         }
         updateClearButton();
         return;
       }
 
-      attachmentsEl.hidden = false;
-      if (pillBtn) pillBtn.style.display = 'none';
-      composer.classList.add('has-files');
-      if (sendBtn) {
-        sendBtn.classList.add('has-lens-mode');
-        sendBtn.disabled = false;
-      }
+      const frag = document.createDocumentFragment();
 
       attachedFiles.forEach((file, index) => {
         const container = document.createElement('div');
         container.className = 'file-thumb-container';
 
         if (file.type.startsWith('image/')) {
+          let url = fileUrlMap.get(file);
+          if (!url) {
+            url = URL.createObjectURL(file);
+            fileUrlMap.set(file, url);
+          }
           const img = document.createElement('img');
           img.className = 'file-chip-thumb';
           img.alt = file.name;
-          img.src = URL.createObjectURL(file);
+          img.src = url;
           container.appendChild(img);
         } else {
           const doc = document.createElement('div');
           doc.className = 'file-chip-doc';
-          doc.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+          doc.appendChild(DOC_ICON_NODE.cloneNode(true));
           container.appendChild(doc);
         }
 
@@ -384,16 +496,32 @@
         removeBtn.className = 'file-chip-remove';
         removeBtn.title = 'Remove';
         removeBtn.setAttribute('aria-label', `Remove ${file.name}`);
-        removeBtn.innerHTML = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+        removeBtn.appendChild(REMOVE_ICON_NODE.cloneNode(true));
         removeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          attachedFiles.splice(index, 1);
+          const [removed] = attachedFiles.splice(index, 1);
+          if (removed && fileUrlMap.has(removed)) {
+            URL.revokeObjectURL(fileUrlMap.get(removed));
+            fileUrlMap.delete(removed);
+          }
           renderAttachments();
         });
         container.appendChild(removeBtn);
 
-        attachmentsEl.appendChild(container);
+        frag.appendChild(container);
       });
+
+      attachmentsEl.replaceChildren(frag);
+      if (lastHasFiles !== true) {
+        attachmentsEl.hidden = false;
+        if (pillBtn) pillBtn.style.display = 'none';
+        composer.classList.add('has-files');
+        if (sendBtn) {
+          sendBtn.classList.add('has-lens-mode');
+          sendBtn.disabled = false;
+        }
+        lastHasFiles = true;
+      }
 
       updateClearButton();
     }
@@ -401,23 +529,35 @@
     // --- Search Recommendations Dropdown (Google style in our visual aesthetic) ---
     const suggestionsEl = document.getElementById('search-suggestions');
     let selectedIndex = -1;
+    let activeRowEl = null;
+    let suggestionRows = [];
     let currentSuggestions = [];
     let fetchTimer = null;
+    let fetchSeq = 0;
+    let activeFetchController = null;
     let originalQuery = '';
 
-    const SEARCH_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
-    const HISTORY_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>';
-    const GLOBE_ICON_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
+    const SEARCH_ICON_NODE = makeSvgTemplate('<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>');
+    const HISTORY_ICON_NODE = makeSvgTemplate('<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>');
+    const GLOBE_ICON_NODE = makeSvgTemplate('<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>');
 
     function closeSuggestions() {
-      if (composer) {
+      clearTimeout(fetchTimer);
+      fetchSeq++;
+      if (activeFetchController) {
+        activeFetchController.abort();
+        activeFetchController = null;
+      }
+      if (composer && composer.classList.contains('has-suggestions')) {
         composer.classList.remove('has-suggestions');
       }
-      if (suggestionsEl) {
+      if (suggestionsEl && (!suggestionsEl.hidden || suggestionsEl.childElementCount > 0)) {
         suggestionsEl.hidden = true;
-        suggestionsEl.innerHTML = '';
+        suggestionsEl.replaceChildren();
       }
       selectedIndex = -1;
+      activeRowEl = null;
+      suggestionRows = [];
       currentSuggestions = [];
     }
 
@@ -430,57 +570,61 @@
 
       currentSuggestions = items;
       selectedIndex = -1;
-      suggestionsEl.innerHTML = '';
+      activeRowEl = null;
 
-      items.forEach((item, idx) => {
+      const frag = document.createDocumentFragment();
+      const rows = new Array(items.length);
+      const queryLower = originalQuery.toLowerCase();
+      const canFavicon = typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL;
+
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
         const row = document.createElement('div');
         row.className = 'sugg-item';
         row.setAttribute('role', 'option');
         row.dataset.index = idx;
 
-        // Icon container
+        // Icon container (cloned SVG node instead of per-row innerHTML parse)
         const ico = document.createElement('span');
         ico.className = 'sugg-ico';
 
         if (item.type === 'history') {
-          // If favicon available from chrome extension API
-          if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL && /^https?:/i.test(item.url || '')) {
+          if (canFavicon && /^https?:/i.test(item.url || '')) {
             const img = document.createElement('img');
             img.src = chrome.runtime.getURL('/_favicon/?pageUrl=' + encodeURIComponent(item.url) + '&size=32');
             img.alt = '';
             img.addEventListener('error', () => {
-              ico.innerHTML = HISTORY_ICON_SVG;
+              ico.replaceChildren(HISTORY_ICON_NODE.cloneNode(true));
             }, { once: true });
             ico.appendChild(img);
           } else {
-            ico.innerHTML = HISTORY_ICON_SVG;
+            ico.appendChild(HISTORY_ICON_NODE.cloneNode(true));
           }
         } else if (item.type === 'bookmark') {
-          ico.innerHTML = GLOBE_ICON_SVG;
+          ico.appendChild(GLOBE_ICON_NODE.cloneNode(true));
         } else {
-          ico.innerHTML = SEARCH_ICON_SVG;
+          ico.appendChild(SEARCH_ICON_NODE.cloneNode(true));
         }
 
-        // Title / text container
+        // Title / text container built via direct DOM text nodes (no innerHTML parse)
         const textSpan = document.createElement('span');
         textSpan.className = 'sugg-text';
 
-        // Highlight matching query
-        const queryLower = originalQuery.toLowerCase();
         const itemText = item.text || item.title || '';
-        const lowerText = itemText.toLowerCase();
-        const matchIdx = lowerText.indexOf(queryLower);
+        const matchIdx = queryLower.length > 0 ? itemText.toLowerCase().indexOf(queryLower) : -1;
 
-        if (matchIdx !== -1 && queryLower.length > 0) {
-          const before = itemText.substring(0, matchIdx);
-          const match = itemText.substring(matchIdx, matchIdx + queryLower.length);
-          const after = itemText.substring(matchIdx + queryLower.length);
-
-          textSpan.innerHTML = [
-            escapeHtml(before),
-            '<span class="sugg-match">' + escapeHtml(match) + '</span>',
-            escapeHtml(after)
-          ].join('');
+        if (matchIdx !== -1) {
+          if (matchIdx > 0) {
+            textSpan.appendChild(document.createTextNode(itemText.substring(0, matchIdx)));
+          }
+          const matchSpan = document.createElement('span');
+          matchSpan.className = 'sugg-match';
+          matchSpan.textContent = itemText.substring(matchIdx, matchIdx + queryLower.length);
+          textSpan.appendChild(matchSpan);
+          const afterIdx = matchIdx + queryLower.length;
+          if (afterIdx < itemText.length) {
+            textSpan.appendChild(document.createTextNode(itemText.substring(afterIdx)));
+          }
         } else {
           textSpan.textContent = itemText;
         }
@@ -513,34 +657,41 @@
           highlightSuggestion(idx, false);
         });
 
-        suggestionsEl.appendChild(row);
-      });
+        rows[idx] = row;
+        frag.appendChild(row);
+      }
 
+      suggestionRows = rows;
+      suggestionsEl.replaceChildren(frag);
       suggestionsEl.hidden = false;
-      if (composer) {
+      if (composer && !composer.classList.contains('has-suggestions')) {
         composer.classList.add('has-suggestions');
       }
     }
 
     function highlightSuggestion(idx, updateInput = true) {
       if (!suggestionsEl) return;
-      const rows = suggestionsEl.querySelectorAll('.sugg-item');
-      rows.forEach(r => r.classList.remove('sugg-active'));
+      const nextRow = (idx >= 0 && idx < suggestionRows.length) ? suggestionRows[idx] : null;
+
+      if (activeRowEl && activeRowEl !== nextRow) {
+        activeRowEl.classList.remove('sugg-active');
+      }
 
       selectedIndex = idx;
+      activeRowEl = nextRow;
 
-      if (idx >= 0 && idx < rows.length) {
-        const activeRow = rows[idx];
-        activeRow.classList.add('sugg-active');
-        activeRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (nextRow) {
+        nextRow.classList.add('sugg-active');
+        nextRow.scrollIntoView({ block: 'nearest' });
 
         if (updateInput && currentSuggestions[idx] && textarea) {
-          textarea.value = currentSuggestions[idx].text || currentSuggestions[idx].title;
-          updateClearButton();
+          const nextVal = currentSuggestions[idx].text || currentSuggestions[idx].title;
+          textarea.value = nextVal;
+          updateClearButton(nextVal.trim());
         }
       } else if (idx === -1 && updateInput && textarea) {
         textarea.value = originalQuery;
-        updateClearButton();
+        updateClearButton(originalQuery.trim());
       }
     }
 
@@ -557,17 +708,8 @@
       }
     }
 
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
     async function queryHistoryAndBookmarks(q) {
       const results = [];
-      const lowerQ = q.toLowerCase();
 
       // 1. Chrome History Search
       if (typeof chrome !== 'undefined' && chrome.history && chrome.history.search) {
@@ -615,10 +757,10 @@
       return results;
     }
 
-    async function queryGoogleSuggestions(q) {
+    async function queryGoogleSuggestions(q, signal) {
       try {
         const endpoint = 'https://suggestqueries.google.com/complete/search?client=chrome&q=' + encodeURIComponent(q);
-        const resp = await fetch(endpoint);
+        const resp = await fetch(endpoint, { signal });
         if (!resp.ok) return [];
         const data = await resp.json();
         if (data && Array.isArray(data[1])) {
@@ -633,6 +775,11 @@
     }
 
     async function fetchAllSuggestions(q) {
+      const seq = ++fetchSeq;
+      if (activeFetchController) activeFetchController.abort();
+      activeFetchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const signal = activeFetchController ? activeFetchController.signal : undefined;
+
       originalQuery = q;
       const primaryItem = {
         type: 'search',
@@ -643,8 +790,11 @@
 
       const [localMatches, googleMatches] = await Promise.all([
         queryHistoryAndBookmarks(q),
-        queryGoogleSuggestions(q)
+        queryGoogleSuggestions(q, signal)
       ]);
+
+      // Drop stale results if user typed again or closed suggestions
+      if (seq !== fetchSeq) return;
 
       const combined = [primaryItem];
       const seenTexts = new Set([q.toLowerCase()]);
@@ -672,7 +822,13 @@
 
     if (composerClearBtn) {
       composerClearBtn.addEventListener('click', () => {
-        if (textarea) textarea.value = '';
+        if (textarea) {
+          textarea.value = '';
+          if (textarea.style.height) {
+            textarea.style.height = '';
+            textarea.style.overflowY = 'hidden';
+          }
+        }
         attachedFiles = [];
         renderAttachments();
         closeSuggestions();
@@ -682,12 +838,13 @@
 
     if (textarea) {
       textarea.addEventListener('input', () => {
-        updateClearButton();
+        const q = textarea.value.trim();
+        updateClearButton(q);
         if (sendBtn && attachedFiles.length === 0) {
-          sendBtn.disabled = !textarea.value.trim();
+          const nextDisabled = !q;
+          if (sendBtn.disabled !== nextDisabled) sendBtn.disabled = nextDisabled;
         }
 
-        const q = textarea.value.trim();
         if (!q) {
           closeSuggestions();
         } else {
@@ -873,7 +1030,6 @@
     composer.addEventListener('pointerdown', () => closeTweaksIfOpen());
     if (textarea) {
       textarea.addEventListener('focus', () => closeTweaksIfOpen());
-      textarea.addEventListener('pointerdown', () => closeTweaksIfOpen());
     }
 
     function doSubmit(text) {
@@ -1118,7 +1274,10 @@
         punctuation = '?';
       }
 
-      greetingEl.textContent = `${phrase}, ${savedName}${punctuation}`;
+      const nextGreeting = `${phrase}, ${savedName}${punctuation}`;
+      if (greetingEl.textContent !== nextGreeting) {
+        greetingEl.textContent = nextGreeting;
+      }
     }
 
     updateGreeting();
@@ -1219,12 +1378,61 @@
       return slot;
     }
 
+    // Batch pending odometer CSS transitions into a double-rAF so initial -100% state paints without forced reflow
+    let pendingTransitions = [];
+    let rollRaf1 = 0;
+    let rollRaf2 = 0;
+    let rollEpoch = 0;
+
+    function flushTransitions() {
+      if (pendingTransitions.length === 0) return;
+      const batch = pendingTransitions;
+      pendingTransitions = [];
+      const epoch = ++rollEpoch;
+
+      if (rollRaf1) cancelAnimationFrame(rollRaf1);
+      if (rollRaf2) cancelAnimationFrame(rollRaf2);
+
+      // Double-rAF: Frame 1 commits .odo-incoming (-100%), Frame 2 triggers lockstep roll with 0 forced reflow
+      rollRaf1 = requestAnimationFrame(() => {
+        rollRaf1 = 0;
+        rollRaf2 = requestAnimationFrame(() => {
+          rollRaf2 = 0;
+          if (epoch !== rollEpoch) return;
+
+          const cleanupNodes = [];
+          for (let i = 0; i < batch.length; i++) {
+            const job = batch[i];
+            if (!job.incoming.isConnected) continue;
+            job.incoming.className = 'odo-num odo-current';
+            if (job.current && job.current.isConnected) {
+              job.current.className = 'odo-num odo-old odo-exit';
+              cleanupNodes.push(job.current);
+            }
+          }
+
+          if (cleanupNodes.length > 0) {
+            setTimeout(() => {
+              for (let i = 0; i < cleanupNodes.length; i++) {
+                const node = cleanupNodes[i];
+                if (node.classList.contains('odo-exit') && node.parentNode) {
+                  node.remove();
+                }
+              }
+            }, 480);
+          }
+        });
+      });
+    }
+
     function updateSlot(slot, newChar, animate, force = false) {
       if (!force && slot.dataset.char === newChar) return;
 
       slot.dataset.char = newChar;
-      const ghost = slot.querySelector('.odo-ghost');
-      if (ghost) ghost.textContent = newChar;
+      const ghost = slot.firstElementChild;
+      if (ghost && ghost.classList.contains('odo-ghost')) {
+        ghost.textContent = newChar;
+      }
 
       const current = slot.querySelector('.odo-num.odo-current');
 
@@ -1237,8 +1445,8 @@
         return;
       }
 
-      // Remove any lingering exit animations immediately
-      slot.querySelectorAll('.odo-old, .odo-exit').forEach(el => el.remove());
+      // Remove any lingering exit or interrupted incoming animations immediately
+      slot.querySelectorAll('.odo-old, .odo-exit, .odo-incoming').forEach(el => el.remove());
 
       // Current moves to old
       current.className = 'odo-num odo-old';
@@ -1249,25 +1457,22 @@
       incoming.textContent = newChar;
       slot.appendChild(incoming);
 
-      // Force browser reflow to register initial state
-      void incoming.offsetWidth;
+      pendingTransitions.push({ incoming, current });
+    }
 
-      // Animate on next frame in physical lockstep
-      requestAnimationFrame(() => {
-        incoming.className = 'odo-num odo-current';
-        current.className = 'odo-num odo-old odo-exit';
-      });
+    const slotCache = new WeakMap();
 
-      // Cleanup exited node after mechanical roll completes
-      setTimeout(() => {
-        if (current.parentNode === slot) {
-          current.remove();
-        }
-      }, 480);
+    function getSlots(containerEl) {
+      let cached = slotCache.get(containerEl);
+      if (!cached) {
+        cached = Array.from(containerEl.querySelectorAll(':scope > .odo-slot'));
+        slotCache.set(containerEl, cached);
+      }
+      return cached;
     }
 
     function syncGroup(containerEl, targetStr, animate, isFormatSwitch = false) {
-      const slots = Array.from(containerEl.querySelectorAll(':scope > .odo-slot'));
+      const slots = getSlots(containerEl);
 
       if (slots.length === targetStr.length) {
         for (let i = 0; i < targetStr.length; i++) {
@@ -1278,33 +1483,33 @@
 
       // If initial render or animation disabled
       if (!animate || slots.length === 0) {
-        containerEl.innerHTML = '';
+        const frag = document.createDocumentFragment();
+        const nextSlots = new Array(targetStr.length);
         for (let i = 0; i < targetStr.length; i++) {
-          containerEl.appendChild(createSlot(targetStr[i]));
+          const s = createSlot(targetStr[i]);
+          nextSlots[i] = s;
+          frag.appendChild(s);
         }
+        containerEl.replaceChildren(frag);
+        slotCache.set(containerEl, nextSlots);
         return;
       }
 
       // Slot count increased (e.g. 1 digit to 2 digits: "6" -> "06")
-      // Slide all digits down TOGETHER simultaneously
+      // Slide all digits down TOGETHER simultaneously without forced reflow
       if (slots.length < targetStr.length) {
         const lead = createSlot(targetStr[0]);
         const leadNum = lead.querySelector('.odo-num');
         if (leadNum) {
           leadNum.className = 'odo-num odo-incoming';
+          pendingTransitions.push({ incoming: leadNum, current: null });
         }
 
         containerEl.insertBefore(lead, containerEl.firstChild);
-        void lead.offsetWidth;
-
-        requestAnimationFrame(() => {
-          if (leadNum) {
-            leadNum.className = 'odo-num odo-current';
-          }
-        });
+        slots.unshift(lead);
 
         for (let i = 1; i < targetStr.length; i++) {
-          updateSlot(slots[i - 1], targetStr[i], animate, isFormatSwitch);
+          updateSlot(slots[i], targetStr[i], animate, isFormatSwitch);
         }
         return;
       }
@@ -1316,21 +1521,33 @@
         for (let e = 0; e < excess; e++) {
           slots[e].remove();
         }
+        slots.splice(0, excess);
 
         for (let i = 0; i < targetStr.length; i++) {
-          const remainingSlot = slots[excess + i];
-          updateSlot(remainingSlot, targetStr[i], animate, isFormatSwitch);
+          updateSlot(slots[i], targetStr[i], animate, isFormatSwitch);
         }
         return;
       }
     }
 
     let isFirstRender = true;
+    let lastMinuteKey = '';
+    let lastRenderedIs24 = null;
 
     function updateTime(animate = true, isFormatSwitch = false) {
       const now = new Date();
-      let hours = now.getHours();
-      const minutes = String(now.getMinutes()).padStart(2, '0');
+      const rawHours = now.getHours();
+      const rawMinutes = now.getMinutes();
+      const minuteKey = `${rawHours}:${rawMinutes}:${is24Hour ? 1 : 0}`;
+
+      // Gate digit/aria-label/DOM updates strictly on minute or format change (skips 59/60 1s ticks)
+      if (!isFirstRender && !isFormatSwitch && minuteKey === lastMinuteKey) {
+        return;
+      }
+      lastMinuteKey = minuteKey;
+
+      let hours = rawHours;
+      const minutes = String(rawMinutes).padStart(2, '0');
       const shouldAnimate = !isFirstRender && animate;
 
       let hourStr = '';
@@ -1339,13 +1556,17 @@
       if (is24Hour) {
         // 24-hour mode - NO AM/PM
         hourStr = String(hours).padStart(2, '0');
-        ampmEl.style.setProperty('display', 'none', 'important');
+        if (lastRenderedIs24 !== true) {
+          ampmEl.style.setProperty('display', 'none', 'important');
+        }
       } else {
         // 12-hour mode - Display AM and PM
         ampmStr = hours >= 12 ? 'PM' : 'AM';
         hours = hours % 12 || 12;
         hourStr = String(hours);
-        ampmEl.style.removeProperty('display');
+        if (lastRenderedIs24 !== false) {
+          ampmEl.style.removeProperty('display');
+        }
 
         if (ampmEl.children.length === 0) {
           const ghost = document.createElement('span');
@@ -1362,8 +1583,11 @@
         }
       }
 
+      lastRenderedIs24 = is24Hour;
+
       syncGroup(hEl, hourStr, shouldAnimate, isFormatSwitch);
       syncGroup(mEl, minutes, shouldAnimate, false);
+      flushTransitions();
 
       timeEl.setAttribute('aria-label', `${hourStr}:${minutes}${ampmStr ? ' ' + ampmStr : ''}`);
       isFirstRender = false;
@@ -1373,13 +1597,13 @@
       updateTime(true, true);
     }
 
-    // Toggle on clock click
+    // Toggle on clock click (batched state/storage write + single updateTime pass)
     clockEl.addEventListener('click', () => {
       is24Hour = !is24Hour;
       const val = is24Hour ? '24' : '12';
       try {
         localStorage.setItem('ascii-animals:clock-format', val);
-        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        if (!window.__gardenStorageProxied && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
           chrome.storage.local.set({ 'ascii-animals:clock-format': val });
         }
       } catch (e) {}
@@ -1389,6 +1613,7 @@
 
     // Listen to changes from Tweaks settings
     window.addEventListener('ascii-animals:clock-change', (e) => {
+      if (e.detail && e.detail.userInitiated) return;
       const prevFormat = is24Hour ? '24' : '12';
       if (e.detail && e.detail.format) {
         is24Hour = e.detail.format === '24';
