@@ -1,0 +1,43 @@
+name: Build & Verify WASM + Extension
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/ascii-garden-rs/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('rust/ascii-garden-rs/Cargo.lock') }}
+
+      - name: Check & Build Rust WASM release
+        run: |
+          cargo check --manifest-path rust/ascii-garden-rs/Cargo.toml
+          cargo build --manifest-path rust/ascii-garden-rs/Cargo.toml --release --target wasm32-unknown-unknown
+
+      - name: Validate Chrome Extension Manifest & JS Syntax
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8'))"
+          node --check assets/app-init.js
+          node --check assets/extension-features.js
+          node --check assets/index-Bc3EnHls.js
+          node --check assets/rust/ascii_garden_rs.js

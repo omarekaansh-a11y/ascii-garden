@@ -1,6 +1,6 @@
-# Chrome Web Store Launch Kit: ASCII Animals
+# Chrome Web Store Launch Kit: ASCII Garden
 
-This kit contains all the pre-written copy, permission justifications, privacy policy, and instructions you need to publish **ASCII Animals** to the Chrome Web Store.
+This kit contains all the pre-written copy, permission justifications, privacy policy, and instructions you need to publish **ASCII Garden** to the Chrome Web Store.
 
 ---
 
@@ -8,7 +8,7 @@ This kit contains all the pre-written copy, permission justifications, privacy p
 
 - [ ] **Google Developer Account**: Paid one-time $5 fee at [Chrome Web Store Developer Console](https://chrome.google.com/webstore/devconsole).
 - [ ] **2-Step Verification**: Enabled on your Google Account (mandatory for CWS developers).
-- [ ] **Zip Package**: Ready at `ascii-animals-extension.zip`.
+- [ ] **Zip Package**: Ready at `ascii-garden-extension.zip`.
 - [ ] **Store Icon**: 128x128 PNG (use `icons/icon128.png`).
 - [ ] **Screenshots**: At least 1 screenshot (1280x800 or 640x400 px).
 - [ ] **Privacy Policy URL**: Host the text below on GitHub Gist, Notion, or GitHub Pages.
@@ -19,19 +19,19 @@ This kit contains all the pre-written copy, permission justifications, privacy p
 
 ### Extension Name
 ```
-ASCII Animals - Ambient New Tab
+ASCII Garden - Ambient New Tab
 ```
 
 ### Short Description (Max 132 chars)
 ```
-Ambient ASCII animals drifting on a glassmorphic new tab with bookmarks, live web search, odometer clock, and full controls.
+Ambient ASCII wildlife drifting on a liquid-glass new tab with Rust WASM/WebGL2, bookmarks, search, odometer clock & tweaks.
 ```
 
 ### Detailed Description (Copy & Paste)
 ```markdown
 Transform your New Tab into a living, ambient canvas of text-art nature.
 
-ASCII Animals blends retro terminal ASCII art with modern liquid-glass design. Watch schools of Koi, fluttering Butterflies, pulsing Jellyfish, gliding Sea Turtles, and other creatures drift across your screen every time you open a new tab.
+ASCII Garden blends retro terminal ASCII art with modern liquid-glass design and a Rust WebAssembly (SIMD128) + WebGL2 engine. Watch schools of Koi, fluttering Butterflies, pulsing Jellyfish, gliding Sea Turtles, and other creatures drift across your screen every time you open a new tab.
 
 ✨ KEY FEATURES:
 
@@ -94,14 +94,14 @@ When asked to justify each permission in the Developer Console, copy and paste t
 ## 4. Privacy Policy Text (Host on GitHub Gist or GitHub Pages)
 
 ```markdown
-# Privacy Policy for ASCII Animals Chrome Extension
+# Privacy Policy for ASCII Garden Chrome Extension
 
-Last updated: November 2026
+Last updated: December 2026
 
-ASCII Animals is committed to protecting user privacy. This extension is built to run entirely on your local machine.
+ASCII Garden is committed to protecting user privacy. This extension is built to run entirely on your local machine.
 
 1. Information Collection and Use:
-ASCII Animals does NOT collect, store, transmit, or sell any personal data, browsing history, or search queries. All data remains exclusively on your local device.
+ASCII Garden does NOT collect, store, transmit, or sell any personal data, browsing history, or search queries. All data remains exclusively on your local device.
 
 2. Browser Permissions:
 - Bookmarks: Used solely to read and display your bookmarks in the new tab bookmarks bar. Bookmarks data is never exported or transmitted.

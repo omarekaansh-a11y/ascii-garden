@@ -1,0 +1,17 @@
+name: Feature Request
+description: Suggest a new ASCII species, shader/tweak option, or New Tab enhancement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Describe your idea
+      description: What species, behavior, visual detail, or UI feature would make ASCII Garden better?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Performance / UX notes (optional)
+      description: Any details on controls, keyboard shortcuts, or visual behavior.
